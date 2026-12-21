@@ -1,6 +1,15 @@
 import { prisma } from "../db/prisma.js"
 import expressAsyncHandler from "express-async-handler";
 import axios from "axios"
+import { getChannel } from "../rabbitMq/rabbitMq.js";
+
+const publishOrder = async (order_data) => {
+    const channel = await getChannel();
+    if (!channel) return;
+    const queue = "order_created";
+    await channel.assertQueue(queue, { durable: true });
+    channel.sendToQueue(queue, Buffer.from(JSON.stringify({ order_created: true, userId: order_data.userId })), { persistent: true })
+}
 
 const fetchCartDetails = async (payload, req) => {
     try {
@@ -109,11 +118,12 @@ const addOrder = expressAsyncHandler(async (req, res, next) => {
     })
     if (newOrder) {
         try {
-            const response = await axios.delete(`${process.env.CART_BACKEND_URL}/api/cart/delete`, {
-                headers: {
-                    Authorization: req.headers.authorization
-                }
-            })
+            // const response = await axios.delete(`${process.env.CART_BACKEND_URL}/api/cart/delete`, {
+            //     headers: {
+            //         Authorization: req.headers.authorization
+            //     }
+            // })
+            await publishOrder(final_data);
             // return (response.data);
         } catch (error) {
             console.error(error.response?.data || error.message);

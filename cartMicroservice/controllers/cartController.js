@@ -1,6 +1,28 @@
 import client from "../db/redisConnect.js";
 import expressAsyncHandler from "express-async-handler"
 import axios from "axios"
+import { getChannel } from "../rabbitMq/rabbitMq.js";
+
+const order_consumer = async () => {
+    const channel = await getChannel();
+    if (!channel) return;
+    const queue = "order_created";
+    await channel.assertQueue(queue, { durable: true });
+    channel.consume(queue, async (msg) => {
+        const { order_created, userId } = JSON.parse(msg.content.toString());
+        if (order_created && userId) {
+            await clearCartByUserId(userId);
+        }
+        //    console.log('Received order:', data);
+
+
+        channel.ack(msg);
+    })
+}
+
+const clearCartByUserId = async (userId) => {
+    return await client.del(userId.toString());
+}
 
 const productDataFetch = (async (productIdList) => {
     try {
@@ -224,4 +246,4 @@ const updateDelivery = expressAsyncHandler(async (req, res, next) => {
     }
 })
 
-export { fetchCart, addToCart, removeProductFromCart, deleteCart, updateDelivery, updateQuantity };
+export { fetchCart, addToCart, removeProductFromCart, deleteCart, updateDelivery, updateQuantity, order_consumer };
